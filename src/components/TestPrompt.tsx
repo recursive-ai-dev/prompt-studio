@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { Prompt, APIEndpoint } from '@/lib/types';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
+import { Play, ArrowsClockwise } from '@phosphor-icons/react';
+import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+
+interface TestPromptProps {
+  prompt: Prompt | null;
+  open: boolean;
+  onClose: () => void;
+  endpoints: APIEndpoint[];
+}
+
+export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps) {
+  const [selectedEndpoint, setSelectedEndpoint] = useState<string>('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [response, setResponse] = useState<string>('');
+  const [error, setError] = useState<string>('');
+
+  const activeEndpoints = endpoints.filter(ep => ep.isActive);
+  const currentEndpoint = activeEndpoints.length > 0 ? activeEndpoints[0]?.id : '';
+
+  const handleTest = async () => {
+    if (!prompt) return;
+
+    const endpoint = endpoints.find(ep => ep.id === (selectedEndpoint || currentEndpoint));
+    if (!endpoint) {
+      toast.error('Please select an API endpoint');
+      return;
+    }
+
+    setIsLoading(true);
+    setError('');
+    setResponse('');
+
+    try {
+      const res = await fetch(endpoint.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...endpoint.headers,
+        },
+        body: JSON.stringify({
+          prompt: prompt.content,
+          model: 'gpt-4',
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`API returned ${res.status}: ${res.statusText}`);
+      }
+
+      const data = await res.json();
+      setResponse(JSON.stringify(data, null, 2));
+      toast.success('Prompt tested successfully');
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
+      setError(errorMessage);
+      toast.error('Failed to test prompt');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleReset = () => {
+    setResponse('');
+    setError('');
+  };
+
+  if (!prompt) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-5xl max-h-[90vh]">
+        <DialogHeader>
+          <DialogTitle>Test Prompt: {prompt.title}</DialogTitle>
+        </DialogHeader>
+
+        <div className="grid grid-cols-2 gap-4 py-4">
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Prompt Content</Label>
+              <ScrollArea className="h-[400px] border rounded-md p-4 bg-muted/30">
+                <pre className="font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
+                  {prompt.content}
+                </pre>
+              </ScrollArea>
+            </div>
+
+            <div className="space-y-2">
+              <Label>API Endpoint</Label>
+              {endpoints.length === 0 ? (
+                <Alert>
+                  <AlertDescription>
+                    No API endpoints configured. Please configure an endpoint in settings.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <Select 
+                  value={selectedEndpoint || currentEndpoint} 
+                  onValueChange={setSelectedEndpoint}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select endpoint" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {endpoints.map((endpoint) => (
+                      <SelectItem key={endpoint.id} value={endpoint.id}>
+                        {endpoint.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                onClick={handleTest}
+                disabled={isLoading || endpoints.length === 0}
+                className="flex-1"
+              >
+                {isLoading ? (
+                  <>
+                    <ArrowsClockwise className="h-4 w-4 mr-2 animate-spin" />
+                    Testing...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 mr-2" />
+                    Test Prompt
+                  </>
+                )}
+              </Button>
+              {(response || error) && (
+                <Button variant="outline" onClick={handleReset}>
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Response</Label>
+            <ScrollArea className="h-[500px] border rounded-md p-4 bg-card">
+              {error ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : response ? (
+                <pre className="font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
+                  {response}
+                </pre>
+              ) : (
+                <div className="text-sm text-muted-foreground text-center py-16">
+                  Click "Test Prompt" to see the API response here
+                </div>
+              )}
+            </ScrollArea>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
