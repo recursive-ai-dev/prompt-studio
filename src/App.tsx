@@ -3,7 +3,8 @@ import { importLibrary } from '@/lib/library-backup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useKV } from '@github/spark/hooks';
 import { Prompt, APIEndpoint, Extension, ViewMode, Folder } from '@/lib/types';
-import { getFolderDepth, getAllChildFolderIds } from '@/lib/folder-utils';
+import { recalculateDepths, getAllChildFolderIds } from '@/lib/folder-utils';
+import { hydrateExtensions } from '@/lib/extensions';
 import { PromptCard } from '@/components/PromptCard';
 import { PromptDetailView } from '@/components/PromptDetailView';
 import { PromptEditor } from '@/components/PromptEditor';
@@ -41,6 +42,9 @@ function App() {
   const [folders, setFolders] = useKV<Folder[]>('folders', []);
   const [endpoints, setEndpoints] = useKV<APIEndpoint[]>('api-endpoints', []);
   const [extensions, setExtensions] = useKV<Extension[]>('extensions', []);
+
+  // Re-attach extension runtime functions that JSON persistence strips away.
+  const runtimeExtensions = useMemo(() => hydrateExtensions(extensions || []), [extensions]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState('');
@@ -124,8 +128,18 @@ function App() {
   };
 
   const handleDeletePrompt = (id: string) => {
+    const deleted = (prompts || []).find((p) => p.id === id);
     setPrompts((current) => (current || []).filter((p) => p.id !== id));
-    toast.success('Prompt deleted');
+    if (deleted) {
+      toast('Prompt deleted', {
+        action: {
+          label: 'Undo',
+          onClick: () => setPrompts((current) => [...(current || []), deleted]),
+        },
+      });
+    } else {
+      toast.success('Prompt deleted');
+    }
   };
 
   const handleToggleFavorite = (id: string) => {
@@ -138,7 +152,7 @@ function App() {
   const handleDuplicatePrompt = (prompt: Prompt) => {
     const duplicated: Prompt = {
       ...prompt,
-      id: `prompt-${Date.now()}`,
+      id: crypto.randomUUID(),
       title: `${prompt.title} (Copy)`,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -164,7 +178,7 @@ function App() {
 
   const handleSaveFromChat = (content: string) => {
     const newPrompt: Prompt = {
-      id: `prompt-${Date.now()}`,
+      id: crypto.randomUUID(),
       title: 'AI Generated Prompt',
       content,
       tags: ['ai-generated'],
@@ -189,20 +203,15 @@ function App() {
   };
 
   const handleSaveFolder = (folder: Folder) => {
+    const exists = (folders || []).some((f) => f.id === folder.id);
     setFolders((current) => {
       const currentArray = current || [];
-      const existing = currentArray.find((f) => f.id === folder.id);
-      
-      if (!existing && folder.parentId) {
-        folder.depth = getFolderDepth(currentArray, folder.parentId) + 1;
-      }
-      
-      if (existing) {
-        return currentArray.map((f) => (f.id === folder.id ? folder : f));
-      }
-      return [...currentArray, folder];
+      const next = exists
+        ? currentArray.map((f) => (f.id === folder.id ? { ...folder } : f))
+        : [...currentArray, { ...folder }];
+      return recalculateDepths(next);
     });
-    toast.success(folder.id ? 'Folder updated' : 'Folder created');
+    toast.success(exists ? 'Folder updated' : 'Folder created');
   };
 
   const handleDeleteFolder = (folderId: string) => {
@@ -267,19 +276,13 @@ function App() {
   };
 
   const handleMoveFolder = (folderId: string, targetParentId: string | null) => {
-    setFolders((current) => {
-      const currentArray = current || [];
-      return currentArray.map((f) => {
-        if (f.id === folderId) {
-          return {
-            ...f,
-            parentId: targetParentId,
-            depth: targetParentId ? getFolderDepth(currentArray, targetParentId) + 1 : 0,
-          };
-        }
-        return f;
-      });
-    });
+    setFolders((current) =>
+      recalculateDepths(
+        (current || []).map((f) =>
+          f.id === folderId ? { ...f, parentId: targetParentId } : f
+        )
+      )
+    );
   };
 
   const handleMovePrompt = (promptId: string, targetFolderId: string | null) => {
@@ -578,7 +581,7 @@ function App() {
       <ExtensionManager
         open={isExtensionManagerOpen}
         onClose={() => setIsExtensionManagerOpen(false)}
-        extensions={extensions || []}
+        extensions={runtimeExtensions}
         onUpdateExtensions={setExtensions}
       />
 

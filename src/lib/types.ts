@@ -58,7 +58,12 @@ export interface Extension {
   description: string;
   version: string;
   enabled: boolean;
+  /** Extension source code. Functions can't survive JSON persistence, so the
+   *  code is kept and re-evaluated on load (see hydrateExtension). */
+  code: string;
+  /** Runtime-only, re-created from `code` on load. Not serialized. */
   transform?: (prompt: string) => string | Promise<string>;
+  /** Runtime-only, re-created from `code` on load. Not serialized. */
   register?: (context: ExtensionContext) => void;
 }
 

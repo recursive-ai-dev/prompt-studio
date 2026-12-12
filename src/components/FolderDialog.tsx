@@ -52,7 +52,7 @@ export function FolderDialog({
     if (!name.trim()) return;
 
     const folderData: Folder = {
-      id: folder?.id || `folder-${Date.now()}`,
+      id: folder?.id || `folder-${crypto.randomUUID()}`,
       name: name.trim(),
       parentId: folder?.parentId ?? parentId ?? null,
       color: selectedColor,

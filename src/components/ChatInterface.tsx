@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useKV } from '@github/spark/hooks';
 import { ChatMessage } from '@/lib/types';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -13,23 +14,27 @@ interface ChatInterfaceProps {
   onSavePrompt?: (content: string) => void;
 }
 
+const WELCOME_MESSAGE: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  content:
+    "Hello! I'm here to help you develop and refine your prompts. Describe what you're trying to accomplish, and I'll help you craft the perfect prompt.",
+  timestamp: Date.now(),
+};
+
 export function ChatInterface({ open, onClose, onSavePrompt }: ChatInterfaceProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content:
-        "Hello! I'm here to help you develop and refine your prompts. Describe what you're trying to accomplish, and I'll help you craft the perfect prompt.",
-      timestamp: Date.now(),
-    },
-  ]);
+  const [storedMessages, setMessages] = useKV<ChatMessage[]>('chat-messages', [WELCOME_MESSAGE]);
+  const messages = storedMessages || [];
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const viewport = scrollRef.current?.querySelector<HTMLElement>(
+      '[data-radix-scroll-area-viewport]'
+    );
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight;
     }
   }, [messages]);
 
@@ -37,21 +42,30 @@ export function ChatInterface({ open, onClose, onSavePrompt }: ChatInterfaceProp
     if (!input.trim() || isLoading) return;
 
     const userMessage: ChatMessage = {
-      id: `msg-${Date.now()}`,
+      id: crypto.randomUUID(),
       role: 'user',
       content: input.trim(),
       timestamp: Date.now(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    const conversation = [...messages, userMessage];
+    setMessages(conversation);
     setInput('');
     setIsLoading(true);
 
     try {
-      const userContent = userMessage.content;
-      const promptText = `You are an expert prompt engineer helping users develop high-quality prompts for AI systems. The user said: ${userContent}
+      // Include recent conversation history so the assistant keeps context across turns.
+      const transcript = conversation
+        .slice(-12)
+        .map((msg) => `${msg.role === 'user' ? 'User' : 'Assistant'}: ${msg.content}`)
+        .join('\n\n');
 
-Help them by:
+      const promptText = `You are an expert prompt engineer helping users develop high-quality prompts for AI systems.
+
+Conversation so far:
+${transcript}
+
+Respond to the latest user message as the assistant. Help them by:
 1. Understanding their goal
 2. Suggesting improvements to clarity, specificity, and structure
 3. Providing concrete prompt examples
@@ -62,21 +76,21 @@ Be concise but helpful. If they describe a use case, provide a complete prompt t
       const response = await window.spark.llm(promptText, 'gpt-4o-mini');
 
       const assistantMessage: ChatMessage = {
-        id: `msg-${Date.now()}`,
+        id: crypto.randomUUID(),
         role: 'assistant',
         content: response,
         timestamp: Date.now(),
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (error) {
+      setMessages((current) => [...(current || []), assistantMessage]);
+    } catch {
       const errorMessage: ChatMessage = {
-        id: `msg-${Date.now()}`,
+        id: crypto.randomUUID(),
         role: 'assistant',
         content: 'Sorry, I encountered an error. Please try again.',
         timestamp: Date.now(),
       };
-      setMessages((prev) => [...prev, errorMessage]);
+      setMessages((current) => [...(current || []), errorMessage]);
     } finally {
       setIsLoading(false);
     }

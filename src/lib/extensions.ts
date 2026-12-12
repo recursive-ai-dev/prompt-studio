@@ -1,39 +1,75 @@
-import { Extension, ExtensionContext } from './types';
+import type { Extension, ExtensionContext } from './types';
+
+type ExtensionExports = {
+  name?: unknown;
+  description?: unknown;
+  version?: unknown;
+  transform?: unknown;
+  register?: unknown;
+};
+
+const evaluateModule = (code: string): ExtensionExports => {
+  const moduleShim: { exports: Record<string, unknown> } = { exports: {} };
+  const factory = new Function('module', 'exports', code) as (
+    module: { exports: Record<string, unknown> },
+    exports: Record<string, unknown>
+  ) => void;
+  factory(moduleShim, moduleShim.exports);
+  const exported = (moduleShim.exports.default ?? moduleShim.exports) as ExtensionExports;
+  return exported && typeof exported === 'object' ? exported : {};
+};
+
+const attachRuntime = (extension: Extension, exported: ExtensionExports): Extension => ({
+  ...extension,
+  transform: typeof exported.transform === 'function'
+    ? (exported.transform as Extension['transform'])
+    : undefined,
+  register: typeof exported.register === 'function'
+    ? (exported.register as Extension['register'])
+    : undefined,
+});
 
 export const loadExtension = (code: string, filename: string): Extension | null => {
   try {
-    const module: any = { exports: {} };
-    const exports = module.exports;
-    
-    const extensionFunction = new Function('module', 'exports', code);
-    extensionFunction(module, exports);
-    
-    const ext = module.exports.default || module.exports;
-    
-    if (!ext || typeof ext !== 'object') {
+    const exported = evaluateModule(code);
+    if (!exported || typeof exported !== 'object') {
       throw new Error('Extension must export an object');
     }
-    
-    if (!ext.name || typeof ext.name !== 'string') {
+    if (typeof exported.name !== 'string' || !exported.name) {
       throw new Error('Extension must have a name property');
     }
-    
-    const extension: Extension = {
-      id: `ext-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      name: ext.name,
-      description: ext.description || '',
-      version: ext.version || '1.0.0',
-      enabled: true,
-      transform: typeof ext.transform === 'function' ? ext.transform : undefined,
-      register: typeof ext.register === 'function' ? ext.register : undefined,
-    };
-    
-    return extension;
+    return attachRuntime(
+      {
+        id: `ext-${crypto.randomUUID()}`,
+        name: exported.name,
+        description: typeof exported.description === 'string' ? exported.description : '',
+        version: typeof exported.version === 'string' ? exported.version : '1.0.0',
+        enabled: true,
+        // The source is kept so runtime functions can be re-created after
+        // JSON persistence strips them (functions cannot be serialized).
+        code,
+      },
+      exported
+    );
   } catch (error) {
     console.error(`Failed to load extension from ${filename}:`, error);
     return null;
   }
 };
+
+/** Re-attach runtime functions that JSON persistence stripped from an extension. */
+export const hydrateExtension = (extension: Extension): Extension => {
+  if (extension.transform || extension.register) return extension;
+  try {
+    return attachRuntime(extension, evaluateModule(extension.code));
+  } catch (error) {
+    console.error(`Failed to re-evaluate extension "${extension.name}":`, error);
+    return extension;
+  }
+};
+
+export const hydrateExtensions = (extensions: Extension[]): Extension[] =>
+  extensions.map(hydrateExtension);
 
 export const createExtensionContext = (): ExtensionContext & { 
   transforms: Map<string, (prompt: string) => string | Promise<string>>;
