@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { importLibrary } from '@/lib/library-backup';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useKV } from '@github/spark/hooks';
 import { Prompt, APIEndpoint, Extension, ViewMode, Folder } from '@/lib/types';
 import { getFolderDepth, getAllChildFolderIds } from '@/lib/folder-utils';
@@ -41,6 +43,10 @@ function App() {
   const [extensions, setExtensions] = useKV<Extension[]>('extensions', []);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTag, setSelectedTag] = useState('');
+  const [sortBy, setSortBy] = useState('updated');
+  const importInput = useRef<HTMLInputElement>(null);
+  const tags = useMemo(() => Array.from(new Set((prompts || []).flatMap(p => p.tags))).sort((a, b) => a.localeCompare(b)), [prompts]);
   const [viewMode, setViewMode] = useState<ViewMode>('all');
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
@@ -89,8 +95,10 @@ function App() {
       filtered = filtered.filter((p) => p.isTemplate);
     }
 
+    if (selectedTag) filtered = filtered.filter(p => p.tags.includes(selectedTag));
+
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
       filtered = filtered.filter(
         (p) =>
           p.title.toLowerCase().includes(query) ||
@@ -99,8 +107,8 @@ function App() {
       );
     }
 
-    return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [prompts, viewMode, searchQuery, selectedFolderId]);
+    return [...filtered].sort((a, b) => sortBy === 'title' ? a.title.localeCompare(b.title) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
+  }, [prompts, viewMode, searchQuery, selectedFolderId, selectedTag, sortBy]);
 
   const handleSavePrompt = (prompt: Prompt) => {
     setPrompts((current) => {
@@ -111,6 +119,7 @@ function App() {
       }
       return [...currentArray, prompt];
     });
+    setSelectedPrompt(current => current?.id === prompt.id ? prompt : current);
     toast.success('Prompt saved successfully');
   };
 
@@ -120,6 +129,7 @@ function App() {
   };
 
   const handleToggleFavorite = (id: string) => {
+    setSelectedPrompt(current => current?.id === id ? { ...current, isFavorite: !current.isFavorite } : current);
     setPrompts((current) =>
       (current || []).map((p) => (p.id === id ? { ...p, isFavorite: !p.isFavorite } : p))
     );
@@ -220,7 +230,7 @@ function App() {
       (current || []).filter((f) => f.id !== folderId && !childIds.includes(f.id))
     );
     
-    if (selectedFolderId === folderId) {
+    if (selectedFolderId === folderId || (selectedFolderId && childIds.includes(selectedFolderId))) {
       setSelectedFolderId(null);
     }
     
@@ -289,6 +299,32 @@ function App() {
     setSelectedPrompt(null);
   };
 
+  const exportLibrary = () => {
+    const blob = new Blob([JSON.stringify({ version: 1, prompts: prompts || [], folders: folders || [] }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'promptforge-library.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const imported = importLibrary(await file.text());
+      if (!window.confirm(`Import ${imported.prompts.length} prompts and ${imported.folders.length} folders as copies? Your existing library will not be changed.`)) return;
+      setFolders(current => [...(current || []), ...imported.folders]);
+      setPrompts(current => [...(current || []), ...imported.prompts]);
+      toast.success('Library imported');
+    } catch {
+      toast.error('Invalid library backup. Please select a PromptForge export.');
+    }
+  };
+
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <div className="border-b bg-card/30 backdrop-blur-xl sticky top-0 z-10 shadow-lg shadow-background/20">
@@ -301,6 +337,7 @@ function App() {
                   variant="ghost"
                   size="sm"
                   className="h-9 w-9 p-0 hover:bg-accent/10"
+                  aria-label={isSidebarOpen ? "Hide folders" : "Show folders"}
                   onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                 >
                   <SidebarIcon className="h-5 w-5" weight={isSidebarOpen ? 'fill' : 'regular'} />
@@ -316,38 +353,19 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsExtensionManagerOpen(true)}
-                className="hover:bg-accent/10"
-              >
-                <PuzzlePiece className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsFindReplaceOpen(true)}
-                className="hover:bg-accent/10"
-              >
-                <ArrowsClockwise className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsChatOpen(true)}
-                className="hover:bg-accent/10"
-              >
-                <Sparkle className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setIsAPIConfigOpen(true)}
-                className="hover:bg-accent/10"
-              >
-                <Gear className="h-4 w-4" />
-              </Button>
+              <input ref={importInput} type="file" accept="application/json,.json" className="hidden" onChange={handleImport} aria-label="Import library backup" />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="outline">Tools</Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setIsChatOpen(true)}><Sparkle /> Develop with AI</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setIsFindReplaceOpen(true)}><ArrowsClockwise /> Find and replace</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setIsAPIConfigOpen(true)}><Gear /> API settings</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setIsExtensionManagerOpen(true)}><PuzzlePiece /> Extensions</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => importInput.current?.click()}>Import library…</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={exportLibrary}>Export library</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <Button 
                 onClick={handleNewPrompt}
                 className="bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20"
@@ -359,18 +377,20 @@ function App() {
           </div>
 
           {!selectedPrompt && (
-            <div className="flex items-center gap-4">
-              <div className="relative flex-1 max-w-xl">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="relative flex-1 min-w-[220px] max-w-xl">
                 <MagnifyingGlass className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search prompts"
                   placeholder="Search prompts by title, content, or tags..."
                   className="pl-12 pr-10 h-11 bg-card/50 border-border/50 focus:border-accent/50 transition-colors"
                 />
                 {searchQuery && (
                   <button
                     onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <X className="h-4 w-4" />
@@ -393,6 +413,13 @@ function App() {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
+              <select aria-label="Filter by tag" value={selectedTag} onChange={e => setSelectedTag(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+                <option value="">All tags</option>
+                {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+              </select>
+              <select aria-label="Sort prompts" value={sortBy} onChange={e => setSortBy(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
+                <option value="updated">Recently updated</option><option value="created">Recently created</option><option value="title">Title A–Z</option>
+              </select>
             </div>
           )}
         </div>
@@ -438,6 +465,10 @@ function App() {
               ) : (
                 <div key="library" className="h-full overflow-auto">
                   <div className="container mx-auto px-6 py-8">
+                    <div className="flex items-center justify-between gap-4 mb-5">
+                      <p className="text-sm text-muted-foreground" aria-live="polite">{filteredPrompts.length} {filteredPrompts.length === 1 ? 'prompt' : 'prompts'}</p>
+                      {(searchQuery || selectedTag || selectedFolderId || viewMode !== 'all') && <Button variant="ghost" size="sm" onClick={() => { setSearchQuery(''); setSelectedTag(''); setSelectedFolderId(null); setViewMode('all'); }}>Clear filters</Button>}
+                    </div>
                     {filteredPrompts.length === 0 ? (
                       <motion.div 
                         initial={{ opacity: 0, y: 20 }}
@@ -454,7 +485,7 @@ function App() {
                           <FolderOpen className="h-10 w-10 text-accent" weight="duotone" />
                         </motion.div>
                         <h3 className="text-xl font-semibold mb-2">
-                          {searchQuery
+                          {searchQuery || selectedTag
                             ? 'No prompts found'
                             : viewMode === 'favorites'
                             ? 'No favorite prompts'
@@ -465,11 +496,13 @@ function App() {
                             : 'No prompts yet'}
                         </h3>
                         <p className="text-sm text-muted-foreground mb-8 max-w-md mx-auto">
-                          {searchQuery
+                          {searchQuery || selectedTag
                             ? 'Try adjusting your search terms or clearing filters to see more results'
-                            : 'Get started by creating your first prompt to organize your AI engineering workflow'}
+                            : viewMode !== 'all' || selectedFolderId
+                            ? 'Try another view or clear your filters to see more prompts.'
+                            : 'Create a prompt to start building your library.'}
                         </p>
-                        {!searchQuery && (
+                        {!searchQuery && !selectedTag && viewMode === 'all' && !selectedFolderId && (
                           <Button 
                             onClick={handleNewPrompt}
                             size="lg"
