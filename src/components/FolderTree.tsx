@@ -1,10 +1,9 @@
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Folder, Prompt } from '@/lib/types';
-import { buildFolderTree, canMoveFolder, getAllChildFolderIds } from '@/lib/folder-utils';
+import { buildFolderTree, canMoveFolder } from '@/lib/folder-utils';
 import { FolderNode } from '@/components/FolderNode';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
@@ -29,7 +28,6 @@ interface FolderTreeProps {
   onCreateFolder: (parentId?: string) => void;
   onChangeColor: (folderId: string) => void;
   onMoveFolder: (folderId: string, targetParentId: string | null) => void;
-  onMovePrompt: (promptId: string, targetFolderId: string | null) => void;
   className?: string;
 }
 
@@ -44,13 +42,11 @@ export function FolderTree({
   onCreateFolder,
   onChangeColor,
   onMoveFolder,
-  onMovePrompt,
   className,
 }: FolderTreeProps) {
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
   const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
   const [expandOnHover, setExpandOnHover] = useState(true);
-  const [collapseAll, setCollapseAll] = useState(false);
 
   const folderTree = useMemo(() => {
     return buildFolderTree(folders, prompts, null);
@@ -102,7 +98,6 @@ export function FolderTree({
         onToggleExpand(folder.id);
       }
     });
-    setCollapseAll(true);
     toast.success('All folders collapsed');
   };
 
@@ -112,7 +107,6 @@ export function FolderTree({
         onToggleExpand(folder.id);
       }
     });
-    setCollapseAll(false);
     toast.success('All folders expanded');
   };
 

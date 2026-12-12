@@ -19,7 +19,6 @@ import { ColorPickerDialog } from '@/components/ColorPickerDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Toaster } from '@/components/ui/sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -285,15 +284,6 @@ function App() {
     );
   };
 
-  const handleMovePrompt = (promptId: string, targetFolderId: string | null) => {
-    setPrompts((current) =>
-      (current || []).map((p) =>
-        p.id === promptId ? { ...p, folderId: targetFolderId || undefined } : p
-      )
-    );
-    toast.success('Prompt moved');
-  };
-
   const handleOpenPrompt = (prompt: Prompt) => {
     setSelectedPrompt(prompt);
   };
@@ -444,7 +434,6 @@ function App() {
                   onCreateFolder={handleCreateFolder}
                   onChangeColor={handleChangeFolderColor}
                   onMoveFolder={handleMoveFolder}
-                  onMovePrompt={handleMovePrompt}
                   className="h-full border-r"
                 />
               </ResizablePanel>

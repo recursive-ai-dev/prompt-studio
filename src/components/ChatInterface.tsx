@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useKV } from '@github/spark/hooks';
 import { ChatMessage } from '@/lib/types';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -24,7 +24,7 @@ const WELCOME_MESSAGE: ChatMessage = {
 
 export function ChatInterface({ open, onClose, onSavePrompt }: ChatInterfaceProps) {
   const [storedMessages, setMessages] = useKV<ChatMessage[]>('chat-messages', [WELCOME_MESSAGE]);
-  const messages = storedMessages || [];
+  const messages = useMemo(() => storedMessages || [], [storedMessages]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
