@@ -86,7 +86,7 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
           <DialogTitle>Test Prompt: {prompt.title}</DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-4 py-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
           <div className="space-y-4">
             <div className="space-y-2">
               <Label>Prompt Content</Label>

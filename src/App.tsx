@@ -5,6 +5,7 @@ import { useKV } from '@github/spark/hooks';
 import { Prompt, APIEndpoint, Extension, ViewMode, Folder } from '@/lib/types';
 import { recalculateDepths, getAllChildFolderIds } from '@/lib/folder-utils';
 import { hydrateExtensions } from '@/lib/extensions';
+import { useDebouncedValue } from '@/lib/hooks';
 import { PromptCard } from '@/components/PromptCard';
 import { PromptDetailView } from '@/components/PromptDetailView';
 import { PromptEditor } from '@/components/PromptEditor';
@@ -19,6 +20,7 @@ import { ColorPickerDialog } from '@/components/ColorPickerDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Toaster } from '@/components/ui/sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -46,6 +48,8 @@ function App() {
   const runtimeExtensions = useMemo(() => hydrateExtensions(extensions || []), [extensions]);
 
   const [searchQuery, setSearchQuery] = useState('');
+  // Search filters are debounced so typing stays smooth on large libraries.
+  const debouncedSearch = useDebouncedValue(searchQuery, 300);
   const [selectedTag, setSelectedTag] = useState('');
   const [sortBy, setSortBy] = useState('updated');
   const importInput = useRef<HTMLInputElement>(null);
@@ -100,8 +104,8 @@ function App() {
 
     if (selectedTag) filtered = filtered.filter(p => p.tags.includes(selectedTag));
 
-    if (searchQuery.trim()) {
-      const query = searchQuery.trim().toLowerCase();
+    if (debouncedSearch.trim()) {
+      const query = debouncedSearch.trim().toLowerCase();
       filtered = filtered.filter(
         (p) =>
           p.title.toLowerCase().includes(query) ||
@@ -111,7 +115,7 @@ function App() {
     }
 
     return [...filtered].sort((a, b) => sortBy === 'title' ? a.title.localeCompare(b.title) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  }, [prompts, viewMode, searchQuery, selectedFolderId, selectedTag, sortBy]);
+  }, [prompts, viewMode, debouncedSearch, selectedFolderId, selectedTag, sortBy]);
 
   const handleSavePrompt = (prompt: Prompt) => {
     setPrompts((current) => {
@@ -406,13 +410,25 @@ function App() {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-              <select aria-label="Filter by tag" value={selectedTag} onChange={e => setSelectedTag(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-                <option value="">All tags</option>
-                {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
-              </select>
-              <select aria-label="Sort prompts" value={sortBy} onChange={e => setSortBy(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-                <option value="updated">Recently updated</option><option value="created">Recently created</option><option value="title">Title A–Z</option>
-              </select>
+              <Select value={selectedTag || '__all__'} onValueChange={(v) => setSelectedTag(v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-9 w-[140px]" aria-label="Filter by tag">
+                  <SelectValue placeholder="All tags" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All tags</SelectItem>
+                  {tags.map(tag => <SelectItem key={tag} value={tag}>{tag}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="h-9 w-[170px]" aria-label="Sort prompts">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="updated">Recently updated</SelectItem>
+                  <SelectItem value="created">Recently created</SelectItem>
+                  <SelectItem value="title">Title A–Z</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>

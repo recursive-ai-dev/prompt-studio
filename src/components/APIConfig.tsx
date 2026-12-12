@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash, Check } from '@phosphor-icons/react';
+import { Plus, Trash, Check, Eye, EyeSlash } from '@phosphor-icons/react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from 'sonner';
 
@@ -30,6 +30,7 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
   const [headerKey, setHeaderKey] = useState('');
   const [headerValue, setHeaderValue] = useState('');
   const [headers, setHeaders] = useState<Record<string, string>>({});
+  const [revealedHeaders, setRevealedHeaders] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     setLocalEndpoints(endpoints);
@@ -42,7 +43,7 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
     }
 
     const newEndpoint: APIEndpoint = {
-      id: `endpoint-${Date.now()}`,
+      id: crypto.randomUUID(),
       name: name.trim(),
       url: url.trim(),
       headers,
@@ -124,7 +125,7 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
           <DialogTitle>API Endpoint Configuration</DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-6 py-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 py-4">
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">
               {editingId ? 'Edit Endpoint' : 'Add New Endpoint'}
@@ -152,6 +153,10 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
 
             <div className="space-y-2">
               <Label>Headers</Label>
+              <p className="text-xs text-muted-foreground">
+                Header values are hidden by default and stored unencrypted in this
+                browser's local storage — avoid using secrets on shared machines.
+              </p>
               <div className="flex gap-2">
                 <Input
                   value={headerKey}
@@ -181,18 +186,37 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
                       key={key}
                       className="flex items-center justify-between p-2 bg-muted rounded text-xs"
                     >
-                      <span className="font-mono">
-                        {key}: {value.substring(0, 30)}
-                        {value.length > 30 ? '...' : ''}
+                      <span className="font-mono truncate">
+                        {key}: {revealedHeaders[key]
+                          ? (value.length > 30 ? value.substring(0, 30) + '...' : value)
+                          : '••••••••'}
                       </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        onClick={() => handleRemoveHeader(key)}
-                      >
-                        <Trash className="h-3 w-3" />
-                      </Button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6"
+                          aria-label={revealedHeaders[key] ? `Hide ${key} value` : `Show ${key} value`}
+                          onClick={() =>
+                            setRevealedHeaders((r) => ({ ...r, [key]: !r[key] }))
+                          }
+                        >
+                          {revealedHeaders[key] ? (
+                            <EyeSlash className="h-3 w-3" />
+                          ) : (
+                            <Eye className="h-3 w-3" />
+                          )}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6"
+                          aria-label={`Remove ${key} header`}
+                          onClick={() => handleRemoveHeader(key)}
+                        >
+                          <Trash className="h-3 w-3" />
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
