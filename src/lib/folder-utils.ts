@@ -1,19 +1,22 @@
-import { Folder, FolderTreeNode, Prompt } from './types';
+import type { Folder, FolderTreeNode, Prompt } from './types';
 
 export function buildFolderTree(
   folders: Folder[],
   prompts: Prompt[],
-  parentId: string | null = null
+  parentId: string | null = null,
+  depth = 0
 ): FolderTreeNode[] {
   const children = folders.filter((f) => f.parentId === parentId);
 
   return children.map((folder) => {
     const folderPrompts = prompts.filter((p) => p.folderId === folder.id);
-    const childNodes = buildFolderTree(folders, prompts, folder.id);
+    const childNodes = buildFolderTree(folders, prompts, folder.id, depth + 1);
     const totalPrompts = folderPrompts.length + childNodes.reduce((sum, child) => sum + child.totalPrompts, 0);
 
     return {
-      folder,
+      // Depth is derived from tree position so rendering never depends on
+      // stored values that can go stale (after moves, imports, or edits).
+      folder: { ...folder, depth },
       children: childNodes,
       prompts: folderPrompts,
       promptCount: folderPrompts.length,
@@ -22,10 +25,23 @@ export function buildFolderTree(
   });
 }
 
+/** Walk the parent chain to compute a folder's depth. Tolerates cycles and missing parents. */
 export function getFolderDepth(folders: Folder[], folderId: string): number {
-  const folder = folders.find((f) => f.id === folderId);
-  if (!folder || !folder.parentId) return 0;
-  return 1 + getFolderDepth(folders, folder.parentId);
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const seen = new Set<string>([folderId]);
+  let depth = 0;
+  let current = byId.get(folderId);
+  while (current?.parentId && !seen.has(current.parentId)) {
+    seen.add(current.parentId);
+    depth += 1;
+    current = byId.get(current.parentId);
+  }
+  return depth;
+}
+
+/** Recompute every folder's stored `depth` from its parent chain. */
+export function recalculateDepths(folders: Folder[]): Folder[] {
+  return folders.map((folder) => ({ ...folder, depth: getFolderDepth(folders, folder.id) }));
 }
 
 export function getAllChildFolderIds(folders: Folder[], parentId: string): string[] {
@@ -51,12 +67,16 @@ export function canMoveFolder(
 }
 
 export function getFolderPath(folders: Folder[], folderId: string): string[] {
-  const folder = folders.find((f) => f.id === folderId);
-  if (!folder) return [];
-  
-  if (!folder.parentId) return [folder.name];
-  
-  return [...getFolderPath(folders, folder.parentId), folder.name];
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const path: string[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(folderId);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    path.unshift(current.name);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return path;
 }
 
 export const FOLDER_COLORS = [

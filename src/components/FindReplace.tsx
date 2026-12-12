@@ -71,7 +71,7 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
         const totalMatches = foundMatches.reduce((sum, m) => sum + m.matches, 0);
         toast.success(`Found ${totalMatches} match${totalMatches === 1 ? '' : 'es'} in ${foundMatches.length} prompt${foundMatches.length === 1 ? '' : 's'}`);
       }
-    } catch (error) {
+    } catch {
       toast.error('Invalid regex pattern');
     }
   };
@@ -92,13 +92,19 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
       const searchPattern = useRegex
         ? new RegExp(findText, flags)
         : new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+      // Literal mode must replace verbatim (no `$&`/`$1` patterns);
+      // regex mode keeps standard replacement-pattern behavior.
+      const applyReplace = useRegex
+        ? (text: string) => text.replace(searchPattern, replaceText)
+        : (text: string) => text.replace(searchPattern, () => replaceText);
 
+      const previousPrompts = prompts;
       const updatedPrompts = prompts.map((prompt) => {
         if (matches.some((m) => m.promptId === prompt.id)) {
           return {
             ...prompt,
-            title: prompt.title.replace(searchPattern, replaceText),
-            content: prompt.content.replace(searchPattern, replaceText),
+            title: applyReplace(prompt.title),
+            content: applyReplace(prompt.content),
             updatedAt: Date.now(),
           };
         }
@@ -107,14 +113,19 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
 
       onReplace(updatedPrompts);
       const totalReplaced = matches.reduce((sum, m) => sum + m.matches, 0);
-      toast.success(`Replaced ${totalReplaced} occurrence${totalReplaced === 1 ? '' : 's'}`);
+      toast.success(`Replaced ${totalReplaced} occurrence${totalReplaced === 1 ? '' : 's'}`, {
+        action: {
+          label: 'Undo',
+          onClick: () => onReplace(previousPrompts),
+        },
+      });
       
       setFindText('');
       setReplaceText('');
       setMatches([]);
       setHasSearched(false);
       onClose();
-    } catch (error) {
+    } catch {
       toast.error('Error during replacement');
     }
   };

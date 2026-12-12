@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Folder as FolderIcon } from '@phosphor-icons/react';
+import { getFolderDepth } from '@/lib/folder-utils';
 
 interface PromptEditorProps {
   prompt: Prompt | null;
@@ -70,7 +71,7 @@ export function PromptEditor({ prompt, open, onClose, onSave, folders, currentFo
   const handleSave = () => {
     const now = Date.now();
     const savedPrompt: Prompt = {
-      id: prompt?.id || `prompt-${now}`,
+      id: prompt?.id || crypto.randomUUID(),
       title,
       content,
       tags,
@@ -132,7 +133,7 @@ export function PromptEditor({ prompt, open, onClose, onSave, folders, currentFo
                   </SelectItem>
                   {folders.map((folder) => (
                     <SelectItem key={folder.id} value={folder.id}>
-                      <div className="flex items-center gap-2" style={{ paddingLeft: `${folder.depth * 12}px` }}>
+                      <div className="flex items-center gap-2" style={{ paddingLeft: `${getFolderDepth(folders, folder.id) * 12}px` }}>
                         <FolderIcon
                           className="h-4 w-4"
                           style={{ color: folder.color || 'oklch(0.55 0.02 240)' }}

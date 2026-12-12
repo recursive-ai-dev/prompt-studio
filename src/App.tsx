@@ -3,7 +3,9 @@ import { importLibrary } from '@/lib/library-backup';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useKV } from '@github/spark/hooks';
 import { Prompt, APIEndpoint, Extension, ViewMode, Folder } from '@/lib/types';
-import { getFolderDepth, getAllChildFolderIds } from '@/lib/folder-utils';
+import { recalculateDepths, getAllChildFolderIds } from '@/lib/folder-utils';
+import { hydrateExtensions } from '@/lib/extensions';
+import { useDebouncedValue } from '@/lib/hooks';
 import { PromptCard } from '@/components/PromptCard';
 import { PromptDetailView } from '@/components/PromptDetailView';
 import { PromptEditor } from '@/components/PromptEditor';
@@ -18,7 +20,7 @@ import { ColorPickerDialog } from '@/components/ColorPickerDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Toaster } from '@/components/ui/sonner';
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -42,7 +44,12 @@ function App() {
   const [endpoints, setEndpoints] = useKV<APIEndpoint[]>('api-endpoints', []);
   const [extensions, setExtensions] = useKV<Extension[]>('extensions', []);
 
+  // Re-attach extension runtime functions that JSON persistence strips away.
+  const runtimeExtensions = useMemo(() => hydrateExtensions(extensions || []), [extensions]);
+
   const [searchQuery, setSearchQuery] = useState('');
+  // Search filters are debounced so typing stays smooth on large libraries.
+  const debouncedSearch = useDebouncedValue(searchQuery, 300);
   const [selectedTag, setSelectedTag] = useState('');
   const [sortBy, setSortBy] = useState('updated');
   const importInput = useRef<HTMLInputElement>(null);
@@ -97,8 +104,8 @@ function App() {
 
     if (selectedTag) filtered = filtered.filter(p => p.tags.includes(selectedTag));
 
-    if (searchQuery.trim()) {
-      const query = searchQuery.trim().toLowerCase();
+    if (debouncedSearch.trim()) {
+      const query = debouncedSearch.trim().toLowerCase();
       filtered = filtered.filter(
         (p) =>
           p.title.toLowerCase().includes(query) ||
@@ -108,7 +115,7 @@ function App() {
     }
 
     return [...filtered].sort((a, b) => sortBy === 'title' ? a.title.localeCompare(b.title) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  }, [prompts, viewMode, searchQuery, selectedFolderId, selectedTag, sortBy]);
+  }, [prompts, viewMode, debouncedSearch, selectedFolderId, selectedTag, sortBy]);
 
   const handleSavePrompt = (prompt: Prompt) => {
     setPrompts((current) => {
@@ -124,8 +131,18 @@ function App() {
   };
 
   const handleDeletePrompt = (id: string) => {
+    const deleted = (prompts || []).find((p) => p.id === id);
     setPrompts((current) => (current || []).filter((p) => p.id !== id));
-    toast.success('Prompt deleted');
+    if (deleted) {
+      toast('Prompt deleted', {
+        action: {
+          label: 'Undo',
+          onClick: () => setPrompts((current) => [...(current || []), deleted]),
+        },
+      });
+    } else {
+      toast.success('Prompt deleted');
+    }
   };
 
   const handleToggleFavorite = (id: string) => {
@@ -138,7 +155,7 @@ function App() {
   const handleDuplicatePrompt = (prompt: Prompt) => {
     const duplicated: Prompt = {
       ...prompt,
-      id: `prompt-${Date.now()}`,
+      id: crypto.randomUUID(),
       title: `${prompt.title} (Copy)`,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -164,7 +181,7 @@ function App() {
 
   const handleSaveFromChat = (content: string) => {
     const newPrompt: Prompt = {
-      id: `prompt-${Date.now()}`,
+      id: crypto.randomUUID(),
       title: 'AI Generated Prompt',
       content,
       tags: ['ai-generated'],
@@ -189,20 +206,15 @@ function App() {
   };
 
   const handleSaveFolder = (folder: Folder) => {
+    const exists = (folders || []).some((f) => f.id === folder.id);
     setFolders((current) => {
       const currentArray = current || [];
-      const existing = currentArray.find((f) => f.id === folder.id);
-      
-      if (!existing && folder.parentId) {
-        folder.depth = getFolderDepth(currentArray, folder.parentId) + 1;
-      }
-      
-      if (existing) {
-        return currentArray.map((f) => (f.id === folder.id ? folder : f));
-      }
-      return [...currentArray, folder];
+      const next = exists
+        ? currentArray.map((f) => (f.id === folder.id ? { ...folder } : f))
+        : [...currentArray, { ...folder }];
+      return recalculateDepths(next);
     });
-    toast.success(folder.id ? 'Folder updated' : 'Folder created');
+    toast.success(exists ? 'Folder updated' : 'Folder created');
   };
 
   const handleDeleteFolder = (folderId: string) => {
@@ -267,28 +279,13 @@ function App() {
   };
 
   const handleMoveFolder = (folderId: string, targetParentId: string | null) => {
-    setFolders((current) => {
-      const currentArray = current || [];
-      return currentArray.map((f) => {
-        if (f.id === folderId) {
-          return {
-            ...f,
-            parentId: targetParentId,
-            depth: targetParentId ? getFolderDepth(currentArray, targetParentId) + 1 : 0,
-          };
-        }
-        return f;
-      });
-    });
-  };
-
-  const handleMovePrompt = (promptId: string, targetFolderId: string | null) => {
-    setPrompts((current) =>
-      (current || []).map((p) =>
-        p.id === promptId ? { ...p, folderId: targetFolderId || undefined } : p
+    setFolders((current) =>
+      recalculateDepths(
+        (current || []).map((f) =>
+          f.id === folderId ? { ...f, parentId: targetParentId } : f
+        )
       )
     );
-    toast.success('Prompt moved');
   };
 
   const handleOpenPrompt = (prompt: Prompt) => {
@@ -413,13 +410,25 @@ function App() {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-              <select aria-label="Filter by tag" value={selectedTag} onChange={e => setSelectedTag(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-                <option value="">All tags</option>
-                {tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
-              </select>
-              <select aria-label="Sort prompts" value={sortBy} onChange={e => setSortBy(e.target.value)} className="h-9 rounded-md border bg-background px-3 text-sm">
-                <option value="updated">Recently updated</option><option value="created">Recently created</option><option value="title">Title A–Z</option>
-              </select>
+              <Select value={selectedTag || '__all__'} onValueChange={(v) => setSelectedTag(v === '__all__' ? '' : v)}>
+                <SelectTrigger className="h-9 w-[140px]" aria-label="Filter by tag">
+                  <SelectValue placeholder="All tags" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All tags</SelectItem>
+                  {tags.map(tag => <SelectItem key={tag} value={tag}>{tag}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="h-9 w-[170px]" aria-label="Sort prompts">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="updated">Recently updated</SelectItem>
+                  <SelectItem value="created">Recently created</SelectItem>
+                  <SelectItem value="title">Title A–Z</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>
@@ -441,7 +450,6 @@ function App() {
                   onCreateFolder={handleCreateFolder}
                   onChangeColor={handleChangeFolderColor}
                   onMoveFolder={handleMoveFolder}
-                  onMovePrompt={handleMovePrompt}
                   className="h-full border-r"
                 />
               </ResizablePanel>
@@ -578,7 +586,7 @@ function App() {
       <ExtensionManager
         open={isExtensionManagerOpen}
         onClose={() => setIsExtensionManagerOpen(false)}
-        extensions={extensions || []}
+        extensions={runtimeExtensions}
         onUpdateExtensions={setExtensions}
       />
 

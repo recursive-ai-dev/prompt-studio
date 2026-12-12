@@ -89,6 +89,10 @@ module.exports = {
               <AlertDescription>
                 Extensions allow you to add custom transformations and functionality to prompts.
                 They must export a module with name, description, version, and optionally transform/register functions.
+                <strong className="block mt-1 text-destructive">
+                  Extension code runs as unrestricted JavaScript with full access to this app and
+                  your data. Only load code you trust.
+                </strong>
               </AlertDescription>
             </Alert>
 

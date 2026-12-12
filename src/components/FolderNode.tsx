@@ -1,21 +1,17 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Folder, Prompt, FolderTreeNode } from '@/lib/types';
+import { Folder, FolderTreeNode } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import {
   CaretRight,
-  CaretDown,
   Folder as FolderIcon,
   FolderOpen,
-  Plus,
   DotsThree,
   Pencil,
   Trash,
   FolderPlus,
   Palette,
-  Star,
 } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils';
 import {
