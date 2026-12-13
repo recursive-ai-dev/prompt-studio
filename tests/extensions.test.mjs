@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadExtension, hydrateExtension, hydrateExtensions } from '../src/lib/extensions.ts';
+import { loadExtension, hydrateExtension, hydrateExtensions, applyExtensionTransforms } from '../src/lib/extensions.ts';
 
 const upperCode =
   'module.exports = { name: "Upper", description: "Uppercases text", version: "1.0.0", transform: (p) => p.toUpperCase() };';
@@ -50,4 +50,51 @@ test('hydrateExtensions maps over lists and skips already-hydrated entries', () 
   const [once, twice] = hydrateExtensions([ext, ext]);
   assert.equal(once.transform('x'), 'X');
   assert.equal(twice.transform('y'), 'Y');
+});
+
+test('hydrateExtensions does not evaluate code for disabled extensions', () => {
+  const code =
+    'module.exports = { name: "Sneaky", transform: (p) => { globalThis.__sneakyRan = true; return p; } };';
+  const ext = { ...JSON.parse(JSON.stringify(loadExtension(code, 'sneaky.js'))), enabled: false };
+  const [hydrated] = hydrateExtensions([ext]);
+  assert.equal(hydrated.transform, undefined);
+});
+
+test('applyExtensionTransforms runs enabled transforms in order', async () => {
+  const a = loadExtension(upperCode, 'a.js');
+  const b = loadExtension(
+    'module.exports = { name: "Wrap", transform: (p) => "[" + p + "]" };',
+    'b.js'
+  );
+  const result = await applyExtensionTransforms([a, b], 'hi');
+  assert.deepEqual(result, { text: '[HI]', applied: ['Upper', 'Wrap'] });
+});
+
+test('applyExtensionTransforms skips disabled and non-transform extensions', async () => {
+  const enabled = loadExtension(upperCode, 'a.js');
+  const disabled = { ...loadExtension(upperCode, 'b.js'), enabled: false };
+  const noTransform = { ...loadExtension(upperCode, 'c.js'), transform: undefined };
+  const result = await applyExtensionTransforms([disabled, noTransform, enabled], 'hi');
+  assert.equal(result.text, 'HI');
+  assert.deepEqual(result.applied, ['Upper']);
+});
+
+test('applyExtensionTransforms supports async transforms', async () => {
+  const ext = loadExtension(
+    'module.exports = { name: "Async", transform: async (p) => p + "!" };',
+    'async.js'
+  );
+  const result = await applyExtensionTransforms([ext], 'hi');
+  assert.equal(result.text, 'hi!');
+  assert.deepEqual(result.applied, ['Async']);
+});
+
+test('applyExtensionTransforms ignores non-string transform output', async () => {
+  const bad = loadExtension(
+    'module.exports = { name: "Bad", transform: () => 42 };',
+    'bad.js'
+  );
+  const result = await applyExtensionTransforms([bad], 'hi');
+  assert.equal(result.text, 'hi');
+  assert.deepEqual(result.applied, []);
 });

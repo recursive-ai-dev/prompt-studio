@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Folder, FolderTreeNode } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -54,7 +54,14 @@ export function FolderNode({
   expandOnHover = true,
 }: FolderNodeProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [hoverTimeout, setHoverTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const hoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    // Never fire the hover-expand timer after the node unmounts.
+    return () => {
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+    };
+  }, []);
 
   const { folder, children, totalPrompts } = node;
   const isSelected = selectedFolderId === folder.id;
@@ -68,18 +75,17 @@ export function FolderNode({
   const handleMouseEnter = () => {
     setIsHovered(true);
     if (expandOnHover && hasChildren && !isExpanded) {
-      const timeout = setTimeout(() => {
+      hoverTimeoutRef.current = setTimeout(() => {
         onToggleExpand(folder.id);
       }, 600);
-      setHoverTimeout(timeout);
     }
   };
 
   const handleMouseLeave = () => {
     setIsHovered(false);
-    if (hoverTimeout) {
-      clearTimeout(hoverTimeout);
-      setHoverTimeout(null);
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
     }
   };
 

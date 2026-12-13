@@ -69,7 +69,26 @@ export const hydrateExtension = (extension: Extension): Extension => {
 };
 
 export const hydrateExtensions = (extensions: Extension[]): Extension[] =>
-  extensions.map(hydrateExtension);
+  extensions.map((extension) => (extension.enabled ? hydrateExtension(extension) : extension));
+
+/** Run enabled extensions' transforms over `text` in load order.
+ *  Returns the transformed text plus the names of extensions that applied. */
+export const applyExtensionTransforms = async (
+  extensions: Extension[],
+  text: string
+): Promise<{ text: string; applied: string[] }> => {
+  let result = text;
+  const applied: string[] = [];
+  for (const extension of extensions) {
+    if (!extension.enabled || typeof extension.transform !== 'function') continue;
+    const output = await extension.transform(result);
+    if (typeof output === 'string') {
+      result = output;
+      applied.push(extension.name);
+    }
+  }
+  return { text: result, applied };
+};
 
 export const createExtensionContext = (): ExtensionContext & { 
   transforms: Map<string, (prompt: string) => string | Promise<string>>;

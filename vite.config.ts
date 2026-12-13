@@ -31,7 +31,10 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('framer-motion')) return 'motion';
           if (id.includes('@radix-ui') || id.includes('react-aria')) return 'radix';
-          if (id.includes('react') || id.includes('scheduler')) return 'react';
+          // Match the core React packages exactly; a bare `includes('react')`
+          // also catches unrelated packages (react-remove-scroll etc.) and
+          // produces vendor <-> react circular chunks.
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
           return 'vendor';
         },
       },

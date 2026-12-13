@@ -79,6 +79,7 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
   };
 
   const handleDeleteEndpoint = (id: string) => {
+    if (editingId === id) resetForm();
     setLocalEndpoints(localEndpoints.filter((ep) => ep.id !== id));
     toast.success('Endpoint deleted');
   };

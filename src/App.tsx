@@ -260,6 +260,13 @@ function App() {
     );
   };
 
+  // Batched so expand/collapse-all is a single state update, not one per folder.
+  const handleSetAllFoldersExpanded = (expanded: boolean) => {
+    setFolders((current) =>
+      (current || []).map((f) => (f.isExpanded === expanded ? f : { ...f, isExpanded: expanded }))
+    );
+  };
+
   const handleRenameFolder = (folder: Folder) => {
     setEditingFolder(folder);
     setIsFolderDialogOpen(true);
@@ -448,6 +455,7 @@ function App() {
                   selectedFolderId={selectedFolderId}
                   onSelectFolder={setSelectedFolderId}
                   onToggleExpand={handleToggleFolderExpand}
+                  onSetAllExpanded={handleSetAllFoldersExpanded}
                   onRenameFolder={handleRenameFolder}
                   onDeleteFolder={handleDeleteFolder}
                   onCreateFolder={handleCreateFolder}
@@ -472,6 +480,8 @@ function App() {
                   onToggleFavorite={handleToggleFavorite}
                   onDuplicate={handleDuplicatePrompt}
                   onTest={handleTestPrompt}
+                  onSave={handleSavePrompt}
+                  extensions={runtimeExtensions}
                 />
               ) : (
                 <div key="library" className="h-full overflow-auto">

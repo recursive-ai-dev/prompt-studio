@@ -23,6 +23,7 @@ interface FolderTreeProps {
   selectedFolderId: string | null;
   onSelectFolder: (folderId: string | null) => void;
   onToggleExpand: (folderId: string) => void;
+  onSetAllExpanded: (expanded: boolean) => void;
   onRenameFolder: (folder: Folder) => void;
   onDeleteFolder: (folderId: string) => void;
   onCreateFolder: (parentId?: string) => void;
@@ -37,6 +38,7 @@ export function FolderTree({
   selectedFolderId,
   onSelectFolder,
   onToggleExpand,
+  onSetAllExpanded,
   onRenameFolder,
   onDeleteFolder,
   onCreateFolder,
@@ -93,20 +95,12 @@ export function FolderTree({
   };
 
   const handleCollapseAll = () => {
-    folders.forEach((folder) => {
-      if (folder.isExpanded) {
-        onToggleExpand(folder.id);
-      }
-    });
+    onSetAllExpanded(false);
     toast.success('All folders collapsed');
   };
 
   const handleExpandAll = () => {
-    folders.forEach((folder) => {
-      if (!folder.isExpanded) {
-        onToggleExpand(folder.id);
-      }
-    });
+    onSetAllExpanded(true);
     toast.success('All folders expanded');
   };
 

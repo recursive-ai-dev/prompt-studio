@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Prompt } from '@/lib/types';
+import { Prompt, Extension } from '@/lib/types';
+import { applyExtensionTransforms } from '@/lib/extensions';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -15,7 +16,9 @@ import {
   Calendar,
   Hash,
   Code,
+  Sparkle,
 } from '@phosphor-icons/react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
 interface PromptDetailViewProps {
@@ -26,6 +29,8 @@ interface PromptDetailViewProps {
   onToggleFavorite: (id: string) => void;
   onDuplicate: (prompt: Prompt) => void;
   onTest: (prompt: Prompt) => void;
+  onSave?: (prompt: Prompt) => void;
+  extensions?: Extension[];
 }
 
 export function PromptDetailView({
@@ -36,8 +41,33 @@ export function PromptDetailView({
   onToggleFavorite,
   onDuplicate,
   onTest,
+  onSave,
+  extensions = [],
 }: PromptDetailViewProps) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+
+  const transformCount = extensions.filter(
+    (ext) => ext.enabled && typeof ext.transform === 'function'
+  ).length;
+
+  const handleApplyExtensions = async () => {
+    if (!onSave || isApplying) return;
+    setIsApplying(true);
+    try {
+      const { text, applied } = await applyExtensionTransforms(extensions, prompt.content);
+      if (applied.length === 0) {
+        toast.info('No enabled extension transforms ran');
+        return;
+      }
+      onSave({ ...prompt, content: text, updatedAt: Date.now() });
+      toast.success(`Applied ${applied.length} transform${applied.length === 1 ? '' : 's'}: ${applied.join(', ')}`);
+    } catch {
+      toast.error('An extension failed while transforming the prompt');
+    } finally {
+      setIsApplying(false);
+    }
+  };
 
   const handleDelete = () => {
     if (window.confirm('Are you sure you want to delete this prompt?')) {
@@ -147,6 +177,18 @@ export function PromptDetailView({
                 <Play className="h-4 w-4 mr-2" />
                 Test Prompt
               </Button>
+              {transformCount > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleApplyExtensions}
+                  disabled={isApplying}
+                  className="border-accent/30 hover:bg-accent/10"
+                >
+                  <Sparkle className={cn('h-4 w-4 mr-2', isApplying && 'animate-spin')} />
+                  {isApplying ? 'Applying…' : `Apply Extensions (${transformCount})`}
+                </Button>
+              )}
               <Button
                 variant="default"
                 size="sm"

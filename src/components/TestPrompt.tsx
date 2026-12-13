@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Prompt, APIEndpoint } from '@/lib/types';
 import {
   Dialog,
@@ -26,9 +26,22 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const abortRef = useRef<AbortController | null>(null);
 
   const activeEndpoints = endpoints.filter(ep => ep.isActive);
   const currentEndpoint = activeEndpoints.length > 0 ? activeEndpoints[0]?.id : '';
+
+  // Cancel an in-flight request when the dialog closes or the component unmounts
+  // so isLoading can never get stuck on a hung request.
+  useEffect(() => {
+    if (open) return;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
+  }, [open]);
 
   const handleTest = async () => {
     if (!prompt) return;
@@ -38,6 +51,10 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
       toast.error('Please select an API endpoint');
       return;
     }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 30000);
 
     setIsLoading(true);
     setError('');
@@ -54,6 +71,7 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
           prompt: prompt.content,
           model: 'gpt-4',
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -64,11 +82,15 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
       setResponse(JSON.stringify(data, null, 2));
       toast.success('Prompt tested successfully');
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown error occurred';
+      const errorMessage = controller.signal.aborted
+        ? 'Request timed out or was cancelled'
+        : err instanceof Error ? err.message : 'Unknown error occurred';
       setError(errorMessage);
-      toast.error('Failed to test prompt');
+      if (!controller.signal.aborted) toast.error('Failed to test prompt');
     } finally {
+      clearTimeout(timeout);
       setIsLoading(false);
+      if (abortRef.current === controller) abortRef.current = null;
     }
   };
 
