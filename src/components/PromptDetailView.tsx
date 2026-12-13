@@ -261,8 +261,13 @@ export function PromptDetailView({
                   variant="ghost"
                   size="sm"
                   className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={() => {
-                    navigator.clipboard.writeText(prompt.content);
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(prompt.content);
+                      toast.success('Prompt content copied');
+                    } catch {
+                      toast.error('Could not copy to clipboard');
+                    }
                   }}
                 >
                   <Copy className="h-4 w-4 mr-2" />

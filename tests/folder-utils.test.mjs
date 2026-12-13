@@ -79,6 +79,30 @@ test('buildFolderTree is order-independent and groups unsorted input', () => {
   assert.equal(root.children[0].children[0].prompts[0].id, 'p1');
 });
 
+test('buildFolderTree promotes unreachable folders instead of dropping them', () => {
+  // Orphans (missing parent) and parent-cycle members are never reached from
+  // the root walk; they must surface at the top level, not vanish.
+  const folders = [folder('a', 'b'), folder('b', 'a'), folder('orphan', 'ghost'), folder('root')];
+  const tree = buildFolderTree(folders, []);
+  assert.deepEqual(tree.map((n) => n.folder.id).sort(), ['a', 'orphan', 'root']);
+  const a = tree.find((n) => n.folder.id === 'a');
+  assert.deepEqual(a.children.map((n) => n.folder.id), ['b']);
+  assert.equal(a.children[0].children.length, 0); // cycle back-edge is not followed
+});
+
+test('recalculateDepths matches getFolderDepth on cycles, tails, self-loops and missing parents', () => {
+  const folders = [
+    folder('a', 'b'), folder('b', 'a'), folder('tail', 'a'),
+    folder('self', 'self'), folder('orphan', 'ghost'), folder('deep', 'orphan'),
+    folder('root'), folder('kid', 'root'),
+  ];
+  for (const fixed of [recalculateDepths(folders)]) {
+    for (const f of fixed) {
+      assert.equal(f.depth, getFolderDepth(folders, f.id), `depth mismatch for ${f.id}`);
+    }
+  }
+});
+
 test('recalculateDepths assigns the same depths as getFolderDepth for every folder', () => {
   const folders = [folder('r1'), folder('r2'), folder('r1a', 'r1'), folder('r1ab', 'r1a'), folder('r2a', 'r2')];
   const fixed = recalculateDepths(folders);

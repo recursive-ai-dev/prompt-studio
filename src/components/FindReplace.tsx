@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Prompt } from '@/lib/types';
 import {
   Dialog,
@@ -28,6 +28,13 @@ interface Match {
   matches: number;
 }
 
+function buildPattern(findText: string, useRegex: boolean, caseSensitive: boolean): RegExp {
+  const flags = caseSensitive ? 'g' : 'gi';
+  return useRegex
+    ? new RegExp(findText, flags)
+    : new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+}
+
 export function FindReplace({ open, onClose, prompts, onReplace }: FindReplaceProps) {
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -36,6 +43,14 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
   const [matches, setMatches] = useState<Match[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
 
+  // Matches belong to the criteria that produced them; changing the find
+  // text or options invalidates them so "Replace All" can never act on
+  // stale results computed for a different pattern.
+  useEffect(() => {
+    setMatches([]);
+    setHasSearched(false);
+  }, [findText, useRegex, caseSensitive]);
+
   const handleFind = () => {
     if (!findText.trim()) {
       toast.error('Please enter text to find');
@@ -43,11 +58,14 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
     }
 
     try {
+      const searchPattern = buildPattern(findText, useRegex, caseSensitive);
+      // A pattern that matches the empty string (e.g. `x*`) would count and
+      // replace at every character position; refuse it instead.
+      if (new RegExp(searchPattern.source, caseSensitive ? '' : 'i').test('')) {
+        toast.error('Pattern can match empty text. Please use a more specific pattern.');
+        return;
+      }
       const foundMatches: Match[] = [];
-      const flags = caseSensitive ? 'g' : 'gi';
-      const searchPattern = useRegex
-        ? new RegExp(findText, flags)
-        : new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
 
       prompts.forEach((prompt) => {
         const matchCount = (prompt.content.match(searchPattern) || []).length +
@@ -88,10 +106,7 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
     }
 
     try {
-      const flags = caseSensitive ? 'g' : 'gi';
-      const searchPattern = useRegex
-        ? new RegExp(findText, flags)
-        : new RegExp(findText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+      const searchPattern = buildPattern(findText, useRegex, caseSensitive);
       // Literal mode must replace verbatim (no `$&`/`$1` patterns);
       // regex mode keeps standard replacement-pattern behavior.
       const applyReplace = useRegex
@@ -99,8 +114,9 @@ export function FindReplace({ open, onClose, prompts, onReplace }: FindReplacePr
         : (text: string) => text.replace(searchPattern, () => replaceText);
 
       const previousPrompts = prompts;
+      const matchedIds = new Set(matches.map((m) => m.promptId));
       const updatedPrompts = prompts.map((prompt) => {
-        if (matches.some((m) => m.promptId === prompt.id)) {
+        if (matchedIds.has(prompt.id)) {
           return {
             ...prompt,
             title: applyReplace(prompt.title),

@@ -22,25 +22,40 @@ export function buildFolderTree(
     else promptsByFolder.set(prompt.folderId, [prompt]);
   }
 
-  const buildLevel = (parentId: string | null, depth: number): FolderTreeNode[] =>
-    (foldersByParent.get(parentId) ?? []).map((folder) => {
-      const folderPrompts = promptsByFolder.get(folder.id) ?? [];
-      const childNodes = buildLevel(folder.id, depth + 1);
-      const totalPrompts =
-        folderPrompts.length + childNodes.reduce((sum, child) => sum + child.totalPrompts, 0);
+  // `visited` guards against parent cycles in corrupt data: a folder already
+  // placed in the tree is never entered again, so the recursion terminates.
+  const visited = new Set<string>();
+  const buildNode = (folder: Folder, nodeDepth: number): FolderTreeNode => {
+    visited.add(folder.id);
+    const folderPrompts = promptsByFolder.get(folder.id) ?? [];
+    const childNodes = (foldersByParent.get(folder.id) ?? [])
+      .filter((child) => !visited.has(child.id))
+      .map((child) => buildNode(child, nodeDepth + 1));
+    const totalPrompts =
+      folderPrompts.length + childNodes.reduce((sum, child) => sum + child.totalPrompts, 0);
 
-      return {
-        // Depth is derived from tree position so rendering never depends on
-        // stored values that can go stale (after moves, imports, or edits).
-        folder: { ...folder, depth },
-        children: childNodes,
-        prompts: folderPrompts,
-        promptCount: folderPrompts.length,
-        totalPrompts,
-      };
-    });
+    return {
+      // Depth is derived from tree position so rendering never depends on
+      // stored values that can go stale (after moves, imports, or edits).
+      folder: { ...folder, depth: nodeDepth },
+      children: childNodes,
+      prompts: folderPrompts,
+      promptCount: folderPrompts.length,
+      totalPrompts,
+    };
+  };
 
-  return buildLevel(parentId ?? null, depth);
+  const roots = (foldersByParent.get(parentId ?? null) ?? [])
+    .filter((folder) => !visited.has(folder.id))
+    .map((folder) => buildNode(folder, depth));
+
+  // Promote folders the walk from `parentId` never reached — orphans whose
+  // parent is missing and members of parent cycles — so corrupted hierarchy
+  // data hides folders (and their prompts) instead of silently dropping them.
+  for (const folder of folders) {
+    if (!visited.has(folder.id)) roots.push(buildNode(folder, depth));
+  }
+  return roots;
 }
 
 /** Walk the parent chain to compute a folder's depth. Tolerates cycles and missing parents. */
@@ -57,20 +72,71 @@ export function getFolderDepth(folders: Folder[], folderId: string): number {
   return depth;
 }
 
+/**
+ * Depth of every folder id, resolved with memoization in overall linear time.
+ * Semantics replicate the per-folder parent walk in `getFolderDepth` exactly:
+ * a root is 0, a missing parent still counts as one step, and a parent cycle
+ * stops before the repeated node is counted (every cycle member therefore
+ * ends up with `cycleLength - 1`, plus one per tail step leading into it).
+ */
+function computeDepths(folders: Folder[]): Map<string, number> {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const memo = new Map<string, number>();
+
+  for (const start of folders) {
+    if (memo.has(start.id)) continue;
+    const path: Folder[] = [];
+    const indexInPath = new Map<string, number>();
+    let current = byId.get(start.id);
+
+    while (current) {
+      const memoized = memo.get(current.id);
+      if (memoized !== undefined) {
+        // `current` is the (already resolved) parent of the last path node.
+        for (let i = path.length - 1; i >= 0; i -= 1) {
+          memo.set(path[i].id, memoized + (path.length - i));
+        }
+        break;
+      }
+      const cycleStart = indexInPath.get(current.id);
+      if (cycleStart !== undefined) {
+        const cycleLength = path.length - cycleStart;
+        for (let i = 0; i < path.length; i += 1) {
+          memo.set(
+            path[i].id,
+            i >= cycleStart ? cycleLength - 1 : cycleStart - i + (cycleLength - 1)
+          );
+        }
+        break;
+      }
+
+      indexInPath.set(current.id, path.length);
+      path.push(current);
+
+      if (!current.parentId) {
+        // Root reached: the last path node is the root (depth 0).
+        for (let i = path.length - 1; i >= 0; i -= 1) {
+          memo.set(path[i].id, path.length - 1 - i);
+        }
+        break;
+      }
+      current = byId.get(current.parentId);
+      if (!current) {
+        // Missing parent counts as one step, then the walk stops.
+        for (let i = path.length - 1; i >= 0; i -= 1) {
+          memo.set(path[i].id, path.length - i);
+        }
+        break;
+      }
+    }
+  }
+  return memo;
+}
+
 /** Recompute every folder's stored `depth` from its parent chain in a single pass. */
 export function recalculateDepths(folders: Folder[]): Folder[] {
-  const byId = new Map(folders.map((f) => [f.id, f]));
-  return folders.map((folder) => {
-    const seen = new Set<string>([folder.id]);
-    let depth = 0;
-    let current = byId.get(folder.id);
-    while (current?.parentId && !seen.has(current.parentId)) {
-      seen.add(current.parentId);
-      depth += 1;
-      current = byId.get(current.parentId);
-    }
-    return { ...folder, depth };
-  });
+  const depths = computeDepths(folders);
+  return folders.map((folder) => ({ ...folder, depth: depths.get(folder.id) ?? 0 }));
 }
 
 /** Build a parentId -> child folder IDs map once for the traversal below. */

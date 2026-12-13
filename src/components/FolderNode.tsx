@@ -215,8 +215,10 @@ export function FolderNode({
                 variant="secondary"
                 className="text-xs px-2 py-0.5 font-mono"
                 style={{
+                  // Alpha suffix only works on hex colors; web palette values
+                  // are oklch(), where appending "30" is invalid CSS.
                   backgroundColor: isSelected
-                    ? folderColor + '30'
+                    ? (folderColor.startsWith('#') ? folderColor + '30' : 'oklch(0.30 0.01 240)')
                     : 'oklch(0.30 0.01 240)',
                   color: folderColor,
                 }}

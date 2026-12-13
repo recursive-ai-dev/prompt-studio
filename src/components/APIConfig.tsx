@@ -36,9 +36,22 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
     setLocalEndpoints(endpoints);
   }, [endpoints, open]);
 
+  const isValidEndpointUrl = (value: string) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
+
   const handleAddEndpoint = () => {
     if (!name.trim() || !url.trim()) {
       toast.error('Name and URL are required');
+      return;
+    }
+    if (!isValidEndpointUrl(url.trim())) {
+      toast.error('Enter a valid http(s) URL');
       return;
     }
 
@@ -57,6 +70,11 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
 
   const handleUpdateEndpoint = () => {
     if (!editingId || !name.trim() || !url.trim()) {
+      toast.error('Name and URL are required');
+      return;
+    }
+    if (!isValidEndpointUrl(url.trim())) {
+      toast.error('Enter a valid http(s) URL');
       return;
     }
 
@@ -80,7 +98,13 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
 
   const handleDeleteEndpoint = (id: string) => {
     if (editingId === id) resetForm();
-    setLocalEndpoints(localEndpoints.filter((ep) => ep.id !== id));
+    const remaining = localEndpoints.filter((ep) => ep.id !== id);
+    // Keep exactly one active endpoint whenever any remain, so prompt
+    // testing and chat always have a usable default.
+    if (!remaining.some((ep) => ep.isActive) && remaining.length > 0) {
+      remaining[0] = { ...remaining[0], isActive: true };
+    }
+    setLocalEndpoints(remaining);
     toast.success('Endpoint deleted');
   };
 
@@ -169,6 +193,8 @@ export function APIConfig({ open, onClose, endpoints, onSave }: APIConfigProps) 
                   value={headerValue}
                   onChange={(e) => setHeaderValue(e.target.value)}
                   placeholder="Value"
+                  type="password"
+                  autoComplete="off"
                   className="flex-1"
                 />
                 <Button

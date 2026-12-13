@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "promptforge"
+version = "1.0.1"
+description = "PromptForge — standalone Debian desktop edition (PyQt6)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["PyQt6>=6.5"]
+
+[project.scripts]
+promptforge = "promptforge.__main__:main"
+
+[tool.setuptools]
+packages = ["promptforge"]

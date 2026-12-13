@@ -73,6 +73,17 @@ function App() {
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
+  // Keep the detail view pointed at the live prompt object: bulk operations
+  // (find & replace, folder deletion) replace prompt objects in the store,
+  // and a stale snapshot would show — and could overwrite — pre-edit data.
+  useEffect(() => {
+    setSelectedPrompt((current) => {
+      if (!current) return current;
+      const fresh = (prompts || []).find((p) => p.id === current.id);
+      return fresh && fresh !== current ? fresh : current;
+    });
+  }, [prompts]);
+
   useEffect(() => {
     const handleKeyboard = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
@@ -134,13 +145,20 @@ function App() {
   };
 
   const handleDeletePrompt = (id: string) => {
-    const deleted = (prompts || []).find((p) => p.id === id);
+    const index = (prompts || []).findIndex((p) => p.id === id);
+    const deleted = index >= 0 ? (prompts || [])[index] : undefined;
     setPrompts((current) => (current || []).filter((p) => p.id !== id));
     if (deleted) {
       toast('Prompt deleted', {
         action: {
           label: 'Undo',
-          onClick: () => setPrompts((current) => [...(current || []), deleted]),
+          // Restore at the original position, clamped in case the list
+          // changed while the toast was showing.
+          onClick: () => setPrompts((current) => {
+            const next = [...(current || [])];
+            next.splice(Math.min(index, next.length), 0, deleted);
+            return next;
+          }),
         },
       });
     } else {
@@ -320,6 +338,12 @@ function App() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    // Refuse absurd inputs before reading/parsing them wholesale (10 MB is
+    // far beyond any realistic prompt library backup).
+    if (file.size > 10_000_000) {
+      toast.error('Backup too large (max 10 MB).');
+      return;
+    }
     try {
       const imported = importLibrary(await file.text());
       if (!window.confirm(`Import ${imported.prompts.length} prompts and ${imported.folders.length} folders as copies? Your existing library will not be changed.`)) return;

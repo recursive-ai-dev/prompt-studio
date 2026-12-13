@@ -89,6 +89,17 @@ test('applyExtensionTransforms supports async transforms', async () => {
   assert.deepEqual(result.applied, ['Async']);
 });
 
+test('applyExtensionTransforms skips a throwing transform and runs the rest', async () => {
+  const bad = loadExtension(
+    'module.exports = { name: "Boom", transform: () => { throw new Error("boom"); } };',
+    'boom.js'
+  );
+  const good = loadExtension(upperCode, 'good.js');
+  const result = await applyExtensionTransforms([bad, good], 'hi');
+  assert.equal(result.text, 'HI');
+  assert.deepEqual(result.applied, ['Upper']);
+});
+
 test('applyExtensionTransforms ignores non-string transform output', async () => {
   const bad = loadExtension(
     'module.exports = { name: "Bad", transform: () => 42 };',

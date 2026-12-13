@@ -104,9 +104,14 @@ Be concise but helpful. If they describe a use case, provide a complete prompt t
   };
 
   const handleSaveLastPrompt = () => {
+    // Never save the welcome greeting or an error reply as if it were a
+    // generated prompt (the welcome message is also the latest assistant
+    // message while the first reply is still in flight).
     const lastAssistantMessage = [...messages]
       .reverse()
-      .find((msg) => msg.role === 'assistant');
+      .find((msg) => msg.role === 'assistant'
+        && msg.id !== WELCOME_MESSAGE.id
+        && !msg.content.startsWith('Sorry, I encountered an error'));
     if (lastAssistantMessage && onSavePrompt) {
       onSavePrompt(lastAssistantMessage.content);
     }

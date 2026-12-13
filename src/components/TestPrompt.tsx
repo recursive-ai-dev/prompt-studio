@@ -31,22 +31,27 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
   const activeEndpoints = endpoints.filter(ep => ep.isActive);
   const currentEndpoint = activeEndpoints.length > 0 ? activeEndpoints[0]?.id : '';
 
-  // Cancel an in-flight request when the dialog closes or the component unmounts
-  // so isLoading can never get stuck on a hung request.
+  // Cancel an in-flight request when the dialog closes so isLoading can
+  // never get stuck on a hung request, and always cancel on unmount.
   useEffect(() => {
-    if (open) return;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    return () => {
+    if (!open) {
       abortRef.current?.abort();
       abortRef.current = null;
-    };
+      setIsLoading(false);
+    }
   }, [open]);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
 
   const handleTest = async () => {
     if (!prompt) return;
 
-    const endpoint = endpoints.find(ep => ep.id === (selectedEndpoint || currentEndpoint));
+    // Fall back to the active (then first) endpoint if the selection is
+    // empty or points at an endpoint that no longer exists.
+    const endpoint = endpoints.find(ep => ep.id === selectedEndpoint) ?? activeEndpoints[0] ?? endpoints[0];
     if (!endpoint) {
       toast.error('Please select an API endpoint');
       return;
@@ -74,12 +79,19 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
         signal: controller.signal,
       });
 
+      // Read as text first so non-JSON endpoints (plain-text completions)
+      // show their raw response instead of failing on a JSON parse error.
+      const body = await res.text();
       if (!res.ok) {
-        throw new Error(`API returned ${res.status}: ${res.statusText}`);
+        const detail = body.trim().slice(0, 200);
+        throw new Error(`API returned ${res.status}: ${res.statusText}${detail ? ` — ${detail}` : ''}`);
       }
 
-      const data = await res.json();
-      setResponse(JSON.stringify(data, null, 2));
+      try {
+        setResponse(JSON.stringify(JSON.parse(body), null, 2));
+      } catch {
+        setResponse(body);
+      }
       toast.success('Prompt tested successfully');
     } catch (err) {
       const errorMessage = controller.signal.aborted
@@ -128,8 +140,8 @@ export function TestPrompt({ prompt, open, onClose, endpoints }: TestPromptProps
                   </AlertDescription>
                 </Alert>
               ) : (
-                <Select 
-                  value={selectedEndpoint || currentEndpoint} 
+                <Select
+                  value={endpoints.some(ep => ep.id === selectedEndpoint) ? selectedEndpoint : (currentEndpoint || endpoints[0]?.id || '')}
                   onValueChange={setSelectedEndpoint}
                 >
                   <SelectTrigger>

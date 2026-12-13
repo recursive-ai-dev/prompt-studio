@@ -19,3 +19,22 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Runtime libraries PyQt6 wheels link against, for the headless GUI smoke test.
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
+      - run: pip install 'PyQt6>=6.5' pytest
+      - run: QT_QPA_PLATFORM=offscreen python3 -m pytest tests/ -q
+        working-directory: desktop
+      - name: Build .deb package
+        working-directory: desktop
+        run: |
+          ./packaging/build-deb.sh
+          deb="$(ls dist/promptforge_*_all.deb)"
+          dpkg-deb --info "$deb"

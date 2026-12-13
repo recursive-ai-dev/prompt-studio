@@ -9,6 +9,9 @@ type ExtensionExports = {
 };
 
 const evaluateModule = (code: string): ExtensionExports => {
+  if (typeof code !== 'string' || !code) {
+    throw new Error('Extension has no source code');
+  }
   const moduleShim: { exports: Record<string, unknown> } = { exports: {} };
   const factory = new Function('module', 'exports', code) as (
     module: { exports: Record<string, unknown> },
@@ -72,7 +75,10 @@ export const hydrateExtensions = (extensions: Extension[]): Extension[] =>
   extensions.map((extension) => (extension.enabled ? hydrateExtension(extension) : extension));
 
 /** Run enabled extensions' transforms over `text` in load order.
- *  Returns the transformed text plus the names of extensions that applied. */
+ *  Returns the transformed text plus the names of extensions that applied.
+ *  A transform that throws (or rejects) is skipped — its failure is logged
+ *  and the remaining extensions still run on the last good text, so one
+ *  broken extension cannot block the rest of the pipeline. */
 export const applyExtensionTransforms = async (
   extensions: Extension[],
   text: string
@@ -81,10 +87,14 @@ export const applyExtensionTransforms = async (
   const applied: string[] = [];
   for (const extension of extensions) {
     if (!extension.enabled || typeof extension.transform !== 'function') continue;
-    const output = await extension.transform(result);
-    if (typeof output === 'string') {
-      result = output;
-      applied.push(extension.name);
+    try {
+      const output = await extension.transform(result);
+      if (typeof output === 'string') {
+        result = output;
+        applied.push(extension.name);
+      }
+    } catch (error) {
+      console.error(`Extension "${extension.name}" failed while transforming:`, error);
     }
   }
   return { text: result, applied };

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PromptForge
+GenericName=AI Prompt Workspace
+Comment=Organize, refine, and test AI prompts locally
+Exec=promptforge
+Icon=promptforge
+Terminal=false
+Categories=Office;
+Keywords=prompt;ai;llm;prompts;templates;
+StartupWMClass=PromptForge
+StartupNotify=true

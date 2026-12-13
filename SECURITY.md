@@ -1,31 +1,39 @@
-Thanks for helping make GitHub safe for everyone.
-
 # Security
 
-GitHub takes the security of our software products and services seriously, including all of the open source code repositories managed through our GitHub organizations, such as [GitHub](https://github.com/GitHub).
+## Reporting a vulnerability
 
-Even though [open source repositories are outside of the scope of our bug bounty program](https://bounty.github.com/index.html#scope) and therefore not eligible for bounty rewards, we will ensure that your finding gets passed along to the appropriate maintainers for remediation. 
+Please do **not** open a public GitHub issue, discussion, or pull request
+with vulnerability details — that exposes users before a fix exists.
 
-## Reporting Security Issues
+Instead, report privately to the maintainers:
 
-If you believe you have found a security vulnerability in any GitHub-owned repository, please report it to us through coordinated disclosure.
+1. Use GitHub private vulnerability reporting ("Report a vulnerability"
+   under the repository's Security tab) if it is enabled, **or**
+2. open a public issue that contains *only* a short notice asking for a
+   private contact channel, with no technical details, proof-of-concept, or
+   affected configuration.
 
-**Please do not report security vulnerabilities through public GitHub issues, discussions, or pull requests.**
+Please include, in the private report:
 
-Instead, please send an email to opensource-security[@]github.com.
+- the type of issue (e.g. injection, XSS, info leak, denial of service)
+- full paths of the affected source files
+- step-by-step reproduction (web app and/or desktop edition)
+- impact, and any configuration required to trigger it
 
-Please include as much of the information listed below as you can to help us better understand and resolve the issue:
+There is no bug-bounty program; reports are handled by the maintainers on a
+best-effort basis and credited (with permission) in the release notes.
 
-  * The type of issue (e.g., buffer overflow, SQL injection, or cross-site scripting)
-  * Full paths of source file(s) related to the manifestation of the issue
-  * The location of the affected source code (tag/branch/commit or direct URL)
-  * Any special configuration required to reproduce the issue
-  * Step-by-step instructions to reproduce the issue
-  * Proof-of-concept or exploit code (if possible)
-  * Impact of the issue, including how an attacker might exploit the issue
+## Known limitations (documented behaviour)
 
-This information will help us triage your report more quickly.
+These are intentional trade-offs of the local-first design, also noted in
+the README:
 
-## Policy
-
-See [GitHub's Safe Harbor Policy](https://docs.github.com/en/site-policy/security-policies/github-bug-bounty-program-legal-safe-harbor#1-safe-harbor-terms)
+- API endpoint header values are stored **unencrypted** (browser local
+  storage / the desktop library file) and masked in the UI. Do not use real
+  secrets on shared machines.
+- Extensions run as **unrestricted code** — JavaScript in the web app,
+  Python on desktop — with full access to app data. Only load extensions
+  you trust; the extension managers warn about this before you add one.
+- Library backups are plain JSON in a shared format between editions;
+  treat exported files as sensitive if they contain prompts you consider
+  private.

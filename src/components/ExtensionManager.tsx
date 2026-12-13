@@ -46,10 +46,10 @@ export function ExtensionManager({
     }
   };
 
-  const handleToggleExtension = (id: string) => {
+  const handleToggleExtension = (id: string, enabled: boolean) => {
     onUpdateExtensions(
       extensions.map((ext) =>
-        ext.id === id ? { ...ext, enabled: !ext.enabled } : ext
+        ext.id === id ? { ...ext, enabled } : ext
       )
     );
   };
@@ -163,7 +163,7 @@ module.exports = {
                       <div className="flex items-center gap-2 flex-1">
                         <Switch
                           checked={extension.enabled}
-                          onCheckedChange={() => handleToggleExtension(extension.id)}
+                          onCheckedChange={(enabled) => handleToggleExtension(extension.id, enabled)}
                         />
                         <Label className="text-xs cursor-pointer">
                           {extension.enabled ? 'Enabled' : 'Disabled'}

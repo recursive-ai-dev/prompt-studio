@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Prompt, Folder } from '@/lib/types';
 import {
   Dialog,
@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Folder as FolderIcon } from '@phosphor-icons/react';
-import { getFolderDepth } from '@/lib/folder-utils';
+import { recalculateDepths } from '@/lib/folder-utils';
 
 interface PromptEditorProps {
   prompt: Prompt | null;
@@ -35,11 +35,19 @@ export function PromptEditor({ prompt, open, onClose, onSave, folders, currentFo
   const [isTemplate, setIsTemplate] = useState(false);
   const [folderId, setFolderId] = useState<string | undefined>(undefined);
 
+  // Depths for the folder dropdown, computed once per folder list instead of
+  // a parent-chain walk (with a fresh id map) for every dropdown row.
+  const folderDepths = useMemo(
+    () => new Map(recalculateDepths(folders || []).map((f) => [f.id, f.depth])),
+    [folders]
+  );
+
   useEffect(() => {
     if (prompt) {
       setTitle(prompt.title);
       setContent(prompt.content);
       setTags(prompt.tags);
+      setTagInput('');
       setIsFavorite(prompt.isFavorite);
       setIsTemplate(prompt.isTemplate);
       setFolderId(prompt.folderId);
@@ -72,7 +80,7 @@ export function PromptEditor({ prompt, open, onClose, onSave, folders, currentFo
     const now = Date.now();
     const savedPrompt: Prompt = {
       id: prompt?.id || crypto.randomUUID(),
-      title,
+      title: title.trim(),
       content,
       tags,
       isFavorite,
@@ -133,7 +141,7 @@ export function PromptEditor({ prompt, open, onClose, onSave, folders, currentFo
                   </SelectItem>
                   {folders.map((folder) => (
                     <SelectItem key={folder.id} value={folder.id}>
-                      <div className="flex items-center gap-2" style={{ paddingLeft: `${getFolderDepth(folders, folder.id) * 12}px` }}>
+                      <div className="flex items-center gap-2" style={{ paddingLeft: `${(folderDepths.get(folder.id) ?? 0) * 12}px` }}>
                         <FolderIcon
                           className="h-4 w-4"
                           style={{ color: folder.color || 'oklch(0.55 0.02 240)' }}

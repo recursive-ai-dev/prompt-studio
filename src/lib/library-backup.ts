@@ -20,14 +20,26 @@ export function importLibrary(text: string): { prompts: Prompt[]; folders: Folde
   if (foldersById.size !== data.folders.length || new Set(data.prompts.map(p => p.id)).size !== data.prompts.length) {
     throw new Error('Duplicate IDs in backup');
   }
+  // Validate every ancestor chain once (memoized DFS): each folder is marked
+  // good after its whole chain checks out, so deep hierarchies stay linear
+  // instead of re-walking the chain for every folder. A folder still marked
+  // "visiting" when reached again means the chain loops back on itself.
+  const state = new Map<string, 'visiting' | 'ok'>();
   for (const folder of data.folders) {
-    const seen = new Set([folder.id]);
-    let parentId = folder.parentId;
-    while (parentId) {
-      if (seen.has(parentId) || !foldersById.has(parentId)) throw new Error('Invalid folder hierarchy');
-      seen.add(parentId);
-      parentId = foldersById.get(parentId)!.parentId;
+    if (state.get(folder.id) === 'ok') continue;
+    const path: string[] = [];
+    let currentId: string | null = folder.id;
+    while (currentId) {
+      const currentState = state.get(currentId);
+      if (currentState === 'ok') break;
+      if (currentState === 'visiting') throw new Error('Invalid folder hierarchy');
+      const current = foldersById.get(currentId);
+      if (!current) throw new Error('Invalid folder hierarchy');
+      state.set(currentId, 'visiting');
+      path.push(currentId);
+      currentId = current.parentId;
     }
+    for (const id of path) state.set(id, 'ok');
   }
   if (data.prompts.some(prompt => prompt.folderId && !foldersById.has(prompt.folderId))) {
     throw new Error('A prompt refers to a missing folder');
@@ -35,6 +47,8 @@ export function importLibrary(text: string): { prompts: Prompt[]; folders: Folde
   const ids = new Map(data.folders.map(folder => [folder.id, crypto.randomUUID()]));
   return {
     folders: data.folders.map(folder => ({ ...folder, id: ids.get(folder.id)!, parentId: folder.parentId ? ids.get(folder.parentId)! : null })),
-    prompts: data.prompts.map(prompt => ({ ...prompt, id: crypto.randomUUID(), folderId: prompt.folderId ? ids.get(prompt.folderId) : undefined })),
+    // Duplicate tags are dropped (order preserved): they render as duplicate
+    // keys/badges in the library and cannot arise from the editors.
+    prompts: data.prompts.map(prompt => ({ ...prompt, id: crypto.randomUUID(), tags: [...new Set(prompt.tags)], folderId: prompt.folderId ? ids.get(prompt.folderId) : undefined })),
   };
 }

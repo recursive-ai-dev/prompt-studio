@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+"""Launcher installed as /usr/bin/promptforge by the .deb package."""
+
+import sys
+
+from promptforge.__main__ import main
+
+if __name__ == "__main__":
+    sys.exit(main())

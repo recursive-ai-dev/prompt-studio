@@ -1,7 +1,10 @@
 @import 'tailwindcss';
 
-@import './styles/theme.css';
-@import './index.css';
+/*
+  styles/theme.css and index.css are imported by main.tsx after this file
+  (index.css last, so its dark :root variables win). They were previously
+  imported here as well, which duplicated their layers in the bundle.
+*/
 @import "tw-animate-css";
 /*
   ---break---
