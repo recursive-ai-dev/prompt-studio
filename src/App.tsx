@@ -92,8 +92,11 @@ function App() {
   const filteredPrompts = useMemo(() => {
     let filtered = prompts || [];
 
+    // Selecting a folder shows its prompts plus those in nested subfolders,
+    // matching the totalPrompts count the folder tree badge displays.
     if (selectedFolderId !== null) {
-      filtered = filtered.filter((p) => p.folderId === selectedFolderId);
+      const descendantIds = new Set(getAllChildFolderIds(folders || [], selectedFolderId));
+      filtered = filtered.filter((p) => p.folderId && (p.folderId === selectedFolderId || descendantIds.has(p.folderId)));
     }
 
     if (viewMode === 'favorites') {
@@ -115,7 +118,7 @@ function App() {
     }
 
     return [...filtered].sort((a, b) => sortBy === 'title' ? a.title.localeCompare(b.title) : sortBy === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
-  }, [prompts, viewMode, debouncedSearch, selectedFolderId, selectedTag, sortBy]);
+  }, [prompts, viewMode, debouncedSearch, selectedFolderId, selectedTag, sortBy, folders]);
 
   const handleSavePrompt = (prompt: Prompt) => {
     setPrompts((current) => {
@@ -313,7 +316,7 @@ function App() {
     try {
       const imported = importLibrary(await file.text());
       if (!window.confirm(`Import ${imported.prompts.length} prompts and ${imported.folders.length} folders as copies? Your existing library will not be changed.`)) return;
-      setFolders(current => [...(current || []), ...imported.folders]);
+      setFolders(current => [...(current || []), ...recalculateDepths(imported.folders)]);
       setPrompts(current => [...(current || []), ...imported.prompts]);
       toast.success('Library imported');
     } catch {

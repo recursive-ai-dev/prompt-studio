@@ -54,7 +54,7 @@ export function FolderNode({
   expandOnHover = true,
 }: FolderNodeProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const [hoverTimeout, setHoverTimeout] = useState<NodeJS.Timeout | null>(null);
+  const [hoverTimeout, setHoverTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   const { folder, children, totalPrompts } = node;
   const isSelected = selectedFolderId === folder.id;

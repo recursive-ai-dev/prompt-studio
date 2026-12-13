@@ -61,3 +61,28 @@ test('getAllChildFolderIds and getFolderPath walk the hierarchy', () => {
   assert.deepEqual(getAllChildFolderIds(folders, 'root').sort(), ['child', 'grandchild']);
   assert.deepEqual(getFolderPath(folders, 'grandchild'), ['root', 'child', 'grandchild']);
 });
+
+test('getAllChildFolderIds terminates on parent cycles in corrupt data', () => {
+  const folders = [folder('a', 'b'), folder('b', 'a'), folder('root'), folder('c', 'root')];
+  assert.deepEqual(getAllChildFolderIds(folders, 'root'), ['c']);
+  // The a <-> b cycle is bounded instead of looping or crashing.
+  assert.deepEqual(getAllChildFolderIds(folders, 'a').sort(), ['a', 'b']);
+});
+
+test('buildFolderTree is order-independent and groups unsorted input', () => {
+  const folders = [folder('grandchild', 'child'), folder('child', 'root'), folder('root'), folder('loose', null)];
+  const prompts = [{ id: 'p1', folderId: 'grandchild' }, { id: 'p2', folderId: 'loose' }];
+  const tree = buildFolderTree(folders, prompts);
+  assert.deepEqual(tree.map((n) => n.folder.id).sort(), ['loose', 'root']);
+  const root = tree.find((n) => n.folder.id === 'root');
+  assert.equal(root.children[0].folder.id, 'child');
+  assert.equal(root.children[0].children[0].prompts[0].id, 'p1');
+});
+
+test('recalculateDepths assigns the same depths as getFolderDepth for every folder', () => {
+  const folders = [folder('r1'), folder('r2'), folder('r1a', 'r1'), folder('r1ab', 'r1a'), folder('r2a', 'r2')];
+  const fixed = recalculateDepths(folders);
+  for (const f of fixed) {
+    assert.equal(f.depth, getFolderDepth(folders, f.id), `depth mismatch for ${f.id}`);
+  }
+});

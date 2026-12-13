@@ -1,23 +1,52 @@
-# ✨ Welcome to Your Spark Template!
-You've just launched your brand-new Spark Template Codespace — everything’s fired up and ready for you to explore, build, and create with Spark!
+# PromptForge
 
-This template is your blank canvas. It comes with a minimal setup to help you get started quickly with Spark development.
+An AI prompt engineering workspace: organize, refine, and test prompts in a single local-first app.
 
-🚀 What's Inside?
-- A clean, minimal Spark environment
-- Pre-configured for local development
-- Ready to scale with your ideas
-  
-🧠 What Can You Do?
+## Features
 
-Right now, this is just a starting point — the perfect place to begin building and testing your Spark applications.
+- **Prompt library** — create, edit, duplicate, favorite, and tag prompts; search with debounce, filter by tag, and sort by title or recency.
+- **Folders** — nest folders in a tree with drag-and-drop moves, colors, per-folder prompt counts, and expand-on-hover. Folder depth is always derived from the hierarchy, so stale stored depths can never corrupt rendering.
+- **AI assistant** — a built-in chat panel that helps you develop prompts with full conversation context.
+- **Find & replace** — literal or regex, case-sensitive or not, across every prompt, with undo.
+- **Prompt testing** — send any prompt to a configured API endpoint and inspect the raw response.
+- **Extensions** — load JavaScript modules that add prompt transforms and commands.
+- **Import / export** — back up the whole library as JSON; imports are validated, de-duplicated, and copied with fresh IDs so nothing collides with your existing data.
 
-🧹 Just Exploring?
-No problem! If you were just checking things out and don’t need to keep this code:
+## Getting started
 
-- Simply delete your Spark.
-- Everything will be cleaned up — no traces left behind.
+```bash
+npm install
+npm run dev        # start the dev server
+```
 
-📄 License For Spark Template Resources 
+## Scripts
 
-The Spark Template files and resources from GitHub are licensed under the terms of the MIT license, Copyright GitHub, Inc.
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Vite dev server |
+| `npm run build` | Type-check and production build |
+| `npm run preview` | Preview the production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript project check |
+| `npm test` | Unit tests (`node --test tests/*.test.mjs`) |
+
+## Project layout
+
+```
+src/
+├── App.tsx                  # Top-level state, prompt/folder handlers, layout
+├── components/              # UI components (editor, tree, chat, dialogs…)
+├── lib/
+│   ├── folder-utils.ts      # Tree building, depth recalculation, move guards
+│   ├── library-backup.ts    # Zod-validated import/export
+│   ├── extensions.ts        # Extension loading and hydration
+│   ├── hooks.ts             # Shared hooks (useDebouncedValue)
+│   └── types.ts             # Core domain types
+└── tests/ → tests/          # Unit tests live in /tests
+```
+
+## Notes on data & security
+
+- Prompts, folders, endpoints, extensions, and chat history persist to browser storage via the Spark KV layer.
+- API header values are stored unencrypted in local storage and are masked in the UI — avoid real secrets on shared machines.
+- Extensions run as unrestricted JavaScript in the page. Only load code you trust; the Extension Manager warns about this before you add one.

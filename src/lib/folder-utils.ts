@@ -6,23 +6,41 @@ export function buildFolderTree(
   parentId: string | null = null,
   depth = 0
 ): FolderTreeNode[] {
-  const children = folders.filter((f) => f.parentId === parentId);
+  // Group once up front so the recursion is linear in folders + prompts
+  // instead of re-filtering the full arrays at every level.
+  const foldersByParent = new Map<string | null, Folder[]>();
+  for (const folder of folders) {
+    const siblings = foldersByParent.get(folder.parentId ?? null);
+    if (siblings) siblings.push(folder);
+    else foldersByParent.set(folder.parentId ?? null, [folder]);
+  }
+  const promptsByFolder = new Map<string, Prompt[]>();
+  for (const prompt of prompts) {
+    if (!prompt.folderId) continue;
+    const inFolder = promptsByFolder.get(prompt.folderId);
+    if (inFolder) inFolder.push(prompt);
+    else promptsByFolder.set(prompt.folderId, [prompt]);
+  }
 
-  return children.map((folder) => {
-    const folderPrompts = prompts.filter((p) => p.folderId === folder.id);
-    const childNodes = buildFolderTree(folders, prompts, folder.id, depth + 1);
-    const totalPrompts = folderPrompts.length + childNodes.reduce((sum, child) => sum + child.totalPrompts, 0);
+  const buildLevel = (parentId: string | null, depth: number): FolderTreeNode[] =>
+    (foldersByParent.get(parentId) ?? []).map((folder) => {
+      const folderPrompts = promptsByFolder.get(folder.id) ?? [];
+      const childNodes = buildLevel(folder.id, depth + 1);
+      const totalPrompts =
+        folderPrompts.length + childNodes.reduce((sum, child) => sum + child.totalPrompts, 0);
 
-    return {
-      // Depth is derived from tree position so rendering never depends on
-      // stored values that can go stale (after moves, imports, or edits).
-      folder: { ...folder, depth },
-      children: childNodes,
-      prompts: folderPrompts,
-      promptCount: folderPrompts.length,
-      totalPrompts,
-    };
-  });
+      return {
+        // Depth is derived from tree position so rendering never depends on
+        // stored values that can go stale (after moves, imports, or edits).
+        folder: { ...folder, depth },
+        children: childNodes,
+        prompts: folderPrompts,
+        promptCount: folderPrompts.length,
+        totalPrompts,
+      };
+    });
+
+  return buildLevel(parentId ?? null, depth);
 }
 
 /** Walk the parent chain to compute a folder's depth. Tolerates cycles and missing parents. */
@@ -39,16 +57,48 @@ export function getFolderDepth(folders: Folder[], folderId: string): number {
   return depth;
 }
 
-/** Recompute every folder's stored `depth` from its parent chain. */
+/** Recompute every folder's stored `depth` from its parent chain in a single pass. */
 export function recalculateDepths(folders: Folder[]): Folder[] {
-  return folders.map((folder) => ({ ...folder, depth: getFolderDepth(folders, folder.id) }));
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  return folders.map((folder) => {
+    const seen = new Set<string>([folder.id]);
+    let depth = 0;
+    let current = byId.get(folder.id);
+    while (current?.parentId && !seen.has(current.parentId)) {
+      seen.add(current.parentId);
+      depth += 1;
+      current = byId.get(current.parentId);
+    }
+    return { ...folder, depth };
+  });
+}
+
+/** Build a parentId -> child folder IDs map once for the traversal below. */
+function childIdsFrom(folders: Folder[], parentId: string): string[] {
+  const byParent = new Map<string, string[]>();
+  for (const folder of folders) {
+    if (!folder.parentId) continue;
+    const siblings = byParent.get(folder.parentId);
+    if (siblings) siblings.push(folder.id);
+    else byParent.set(folder.parentId, [folder.id]);
+  }
+
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const stack = [...(byParent.get(parentId) ?? [])];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue; // tolerate parent cycles in corrupt data
+    seen.add(id);
+    ids.push(id);
+    const grandchildren = byParent.get(id);
+    if (grandchildren) stack.push(...grandchildren);
+  }
+  return ids;
 }
 
 export function getAllChildFolderIds(folders: Folder[], parentId: string): string[] {
-  const children = folders.filter((f) => f.parentId === parentId);
-  const childIds = children.map((c) => c.id);
-  const grandchildIds = children.flatMap((c) => getAllChildFolderIds(folders, c.id));
-  return [...childIds, ...grandchildIds];
+  return childIdsFrom(folders, parentId);
 }
 
 export function canMoveFolder(
